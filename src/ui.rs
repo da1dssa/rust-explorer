@@ -503,7 +503,8 @@ impl ListingPresentation {
                 .unwrap_or_else(|| built_in_view(path))
         };
         let computer = volumes::is_computer(path);
-        let (sort, descending) = if computer || path == std::path::Path::new("::Network") {
+        let network = path == std::path::Path::new("::Network");
+        let (sort, descending) = if computer || network {
             let sort = match settings.volume_sort.as_str() {
                 "kind" => Sort::Kind,
                 "total" | "free" => Sort::Size,
@@ -513,19 +514,22 @@ impl ListingPresentation {
         } else {
             saved
                 .and_then(|prefs| prefs.sort)
-                .unwrap_or((Sort::Name, false))
+                .unwrap_or((Sort::Modified, true))
         };
         let group = saved
             .and_then(|prefs| prefs.group.clone())
             .unwrap_or_else(|| {
-                if computer {
-                    "kind".into()
-                } else {
+                if network {
                     String::new()
+                } else {
+                    "kind".into()
                 }
             });
-        let group_descending =
-            !group.is_empty() && saved.is_some_and(|prefs| prefs.group_descending);
+        let default_group_descending = !computer && !network;
+        let group_descending = !group.is_empty()
+            && saved
+                .and_then(|prefs| prefs.group_descending)
+                .unwrap_or(default_group_descending);
         Self {
             view,
             sort,

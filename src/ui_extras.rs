@@ -889,7 +889,11 @@ impl Explorer {
     pub(super) fn sync_thumbnails(&self) {
         let enabled = matches!(
             self.view,
-            ViewMode::Medium | ViewMode::Large | ViewMode::ExtraLarge | ViewMode::Content
+            ViewMode::Medium
+                | ViewMode::Large
+                | ViewMode::ExtraLarge
+                | ViewMode::Tiles
+                | ViewMode::Content
         ) && self.settings.thumbnails
             && !self.is_home()
             && !self.loading;
@@ -950,10 +954,14 @@ impl Explorer {
             return;
         }
         let first = if enabled {
-            self.list_scroll
-                .logical_scroll_top()
-                .item_ix
-                .saturating_sub(1)
+            if self.high_performance_active() {
+                (self.high_performance_row.get().floor() as usize).saturating_sub(1)
+            } else {
+                self.list_scroll
+                    .logical_scroll_top()
+                    .item_ix
+                    .saturating_sub(1)
+            }
         } else {
             0
         };
@@ -2366,6 +2374,17 @@ impl Explorer {
             self.rebuild_rows();
         }
         cx.notify();
+    }
+    fn toggle_group(&mut self, label: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.view != ViewMode::List {
+            if !self.collapsed_groups.remove(label) {
+                self.collapsed_groups.insert(label.to_owned());
+            }
+            self.rename_token += 1;
+            self.rebuild_rows();
+            window.focus(&self.focus);
+            cx.notify();
+        }
     }
     fn entry_size(&self, e: &Entry) -> Option<u64> {
         if !e.directory {
@@ -3953,7 +3972,9 @@ impl Explorer {
                     row.child(checkbox(self, cx))
                 };
             }
-            let key = if large || self.view == ViewMode::Content {
+            let key = if self.settings.thumbnails
+                && (large || matches!(self.view, ViewMode::Tiles | ViewMode::Content))
+            {
                 rust_explorer::thumbnails::Key::from_entry(
                     entry,
                     visual::thumbnail_pixels(self.view.icon_size()),
@@ -4279,7 +4300,7 @@ impl Explorer {
                 let selected = self.group_is_selected(label);
                 div()
                     .id(SharedString::from(format!("group:{label}")))
-                    .h(ui(38.))
+                    .h(ui(24.))
                     .w_full()
                     .px_3()
                     .flex()
@@ -4317,9 +4338,9 @@ impl Explorer {
                     ))
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |v, e: &MouseDownEvent, w, cx| {
+                        cx.listener(move |v, _e: &MouseDownEvent, w, cx| {
                             cx.stop_propagation();
-                            v.select_group(&key, e.click_count, w, cx);
+                            v.toggle_group(&key, w, cx);
                         }),
                     )
                     .into_any_element()
@@ -5802,7 +5823,7 @@ impl Explorer {
         if id == "group-ascending" || id == "group-descending" {
             let descending = id == "group-descending";
             self.group_descending = descending;
-            if self.remember_folder_view(cx, |prefs| prefs.group_descending = descending) {
+            if self.remember_folder_view(cx, |prefs| prefs.group_descending = Some(descending)) {
                 self.save_settings(cx);
             }
             self.rebuild_rows();
@@ -5811,7 +5832,13 @@ impl Explorer {
         }
         if let Some(id) = id.strip_prefix("group:") {
             self.group = id.into();
-            if self.remember_folder_view(cx, |prefs| prefs.group = Some(id.into())) {
+            let descending = self.group_descending;
+            if self.remember_folder_view(cx, |prefs| {
+                prefs.group = Some(id.into());
+                if !id.is_empty() {
+                    prefs.group_descending.get_or_insert(descending);
+                }
+            }) {
                 self.save_settings(cx);
             }
             self.collapsed_groups.clear();

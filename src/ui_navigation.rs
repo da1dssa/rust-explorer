@@ -1946,7 +1946,7 @@ impl Explorer {
                 section = section.child(
                     div()
                         .id(("device-group", group_index))
-                        .h(ui(30.))
+                        .h(ui(24.))
                         .w_full()
                         .flex()
                         .items_center()
@@ -1968,10 +1968,11 @@ impl Explorer {
                             MouseButton::Left,
                             cx.listener(move |v, e: &MouseDownEvent, w, cx| {
                                 cx.stop_propagation();
-                                if e.click_count == 2 && !list {
+                                if !list {
                                     if !v.device_groups.remove(&key) {
                                         v.device_groups.insert(key.clone());
                                     }
+                                    w.focus(&v.focus);
                                 } else if e.click_count == 1 {
                                     if !e.modifiers.control {
                                         v.selected.clear();
