@@ -542,7 +542,7 @@ fn built_in_view(path: &std::path::Path) -> ViewMode {
         ViewMode::Tiles
     } else {
         // Explorer's own default for an ordinary folder.
-        ViewMode::Details
+        ViewMode::Tiles
     }
 }
 
